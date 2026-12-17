@@ -128,15 +128,19 @@
             <span>Winter Stress Score</span>
             <strong>{{ resultData.telemetry.stressScore }}/10 ({{ resultData.telemetry.stressScore >= 7 ? 'High' : (resultData.telemetry.stressScore >= 4 ? 'Moderate' : 'Low') }})</strong>
           </div>
+          
           <div class="progress-track">
             <div class="progress-fill" [style.width.%]="resultData.telemetry.stressScore * 10"></div>
           </div>
           <p class="stress-note">{{ resultData.plan.stressHeadline }}</p>
         </div>
 
-        <div class="vision-alert" *ngIf="resultData.plan.visionInsight">
-          <strong>🔍 Bedrock Vision Verdict:</strong> {{ resultData.plan.visionInsight }}
-        </div>
+<!-- Vision Scanner Alert (Shows automatically whenever a photo is uploaded!) -->
+<div class="vision-alert" *ngIf="resultData?.plan?.visionInsight">
+  <strong>🔍 AI Product / Skin Vision Verdict:</strong>
+  <p style="margin: 4px 0 0;">{{ resultData.plan.visionInsight }}</p>
+</div>
+
       </aside>
 
       <!-- Right column: tabs + save -->

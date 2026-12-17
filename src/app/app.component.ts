@@ -7,7 +7,9 @@ import { HttpClient } from '@angular/common/http';
   styleUrls: ['./app.component.css']
 })
 export class AppComponent implements OnInit {
-  private baseUrl = 'https://e9pjo53j66.execute-api.ap-south-1.amazonaws.com/';
+ private baseUrl = 'https://e9pjo53j66.execute-api.ap-south-1.amazonaws.com';
+
+
 
   screen: 'home' | 'results' | 'logs' = 'home';
   activeTab: 'routine' | 'climate' = 'routine';

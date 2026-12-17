@@ -408,15 +408,15 @@ h2 { font-size: clamp(1.25rem, 1.05rem + 1vw, 1.6rem); }
 .stress-note { margin: 10px 0 0; font-size: 0.85rem; line-height: 1.45; color: #4a3a14; }
 
 .vision-alert {
-  padding: 12px 14px;
-  border: 1px solid #fecaca;
-  border-left: 4px solid #ef4444;
-  border-radius: 12px;
   background: #fef2f2;
+  border: 1px solid #fecaca;
   color: #991b1b;
+  border-radius: 12px;
+  padding: 12px 14px;
   font-size: 0.85rem;
-  line-height: 1.45;
+  margin-top: 12px;
 }
+
 
 .main-tabs {
   display: grid;
