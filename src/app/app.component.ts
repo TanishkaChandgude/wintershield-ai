@@ -7,8 +7,7 @@ import { HttpClient } from '@angular/common/http';
   styleUrls: ['./app.component.css']
 })
 export class AppComponent implements OnInit {
-  // Paste your teammate's AWS Lambda Function URL here once ready:
-  private apiUrl = '';
+  private baseUrl = 'https://e9pjo53j66.execute-api.ap-south-1.amazonaws.com/';
 
   screen: 'home' | 'results' | 'logs' = 'home';
   activeTab: 'routine' | 'climate' = 'routine';
@@ -31,6 +30,7 @@ export class AppComponent implements OnInit {
   selectedImageBase64: string | null = null;
   selectedFileName = '';
 
+  rawBackendResponse: any = null;
   resultData: any = null;
   savedLogs: any[] = [];
 
@@ -44,9 +44,22 @@ export class AppComponent implements OnInit {
     const file = event.target.files?.[0];
     if (!file) return;
     this.selectedFileName = file.name;
+
     const reader = new FileReader();
-    reader.onload = () => {
-      this.selectedImageBase64 = reader.result as string;
+    reader.onload = (e: any) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        const maxWidth = 800;
+        const scale = Math.min(1, maxWidth / img.width);
+        canvas.width = img.width * scale;
+        canvas.height = img.height * scale;
+
+        const ctx = canvas.getContext('2d');
+        ctx?.drawImage(img, 0, 0, canvas.width, canvas.height);
+        this.selectedImageBase64 = canvas.toDataURL('image/jpeg', 0.75);
+      };
+      img.src = e.target.result;
     };
     reader.readAsDataURL(file);
   }
@@ -58,112 +71,106 @@ export class AppComponent implements OnInit {
 
   analyzeWeatherAndCare(saveToDb = false) {
     if (!this.city.trim()) return;
-    if (saveToDb) this.savingLog = true;
-    else this.loading = true;
 
-    const payload = {
-      city: this.city.trim(),
-      skinFeel: this.skinFeel,
-      imageBase64: this.selectedImageBase64,
-      saveToDb
-    };
+    // If user clicked "Save Today's Check-In", send the analyzed result to POST /api/checkins
+    if (saveToDb && this.rawBackendResponse) {
+      this.savingLog = true;
+      const savePayload = {
+        city: this.rawBackendResponse.city,
+        skinCondition: this.skinFeel,
+        stressScore: this.rawBackendResponse.stressScore,
+        stressLabel: this.rawBackendResponse.stressLabel,
+        weather: this.rawBackendResponse.weather,
+        routineType: this.routineTime === 'morning' ? 'Morning Routine' : 'Night Routine',
+        imageBase64: this.selectedImageBase64
+      };
 
-    if (!this.apiUrl) {
-      setTimeout(() => {
-        this.resultData = this.getDemoResponse(payload.city, payload.skinFeel, !!payload.imageBase64);
-        this.loading = false;
-        this.savingLog = false;
-        this.screen = 'results';
-        if (saveToDb) {
-          this.savedLogs.unshift({
-            city: payload.city,
-            date: 'Today',
-            stressScore: this.resultData.telemetry.stressScore,
-            temp: this.resultData.telemetry.temp,
-            humidity: this.resultData.telemetry.humidity,
-            summary: this.resultData.plan.stressHeadline
-          });
+      this.http.post<any>(`${this.baseUrl}/api/checkins`, savePayload).subscribe({
+        next: (res) => {
+          this.savingLog = false;
+          if (this.resultData?.awsMetrics && res.dbMs) {
+            this.resultData.awsMetrics.dbLatencyMs = res.dbMs;
+          }
           this.triggerSavedToast();
+          this.loadSavedLogs();
+        },
+        error: (err) => {
+          this.savingLog = false;
+          alert('Save error: ' + (err.error?.details || err.message));
         }
-      }, 600);
+      });
       return;
     }
 
-    this.http.post<any>(this.apiUrl, payload).subscribe({
+    // Otherwise call POST /api/analyze
+    this.loading = true;
+    const analyzePayload = {
+      city: this.city.trim(),
+      skinCondition: this.skinFeel,
+      imageBase64: this.selectedImageBase64,
+      imageMimeType: 'image/jpeg'
+    };
+
+    this.http.post<any>(`${this.baseUrl}/api/analyze`, analyzePayload).subscribe({
       next: (res) => {
-        this.resultData = res;
+        this.rawBackendResponse = res;
+        this.resultData = {
+          city: res.city,
+          telemetry: {
+            temp: res.weather?.tempC ?? 16,
+            humidity: res.weather?.humidity ?? 30,
+            aqi: res.weather?.aqi ?? 110,
+            waterType: res.weather?.waterHardness || 'Hard Water Zone',
+            stressScore: res.stressScore ?? 8
+          },
+          plan: {
+            stressHeadline: res.stressSummary,
+            bestOutdoorWindow: res.climateAndWater?.outdoorWindow,
+            showerGuide: res.climateAndWater?.hardWaterGuide,
+            morningRoutine: (res.routine?.morning || []).map((s: any) => `${s.title} — ${s.detail}`),
+            nightRoutine: (res.routine?.night || []).map((s: any) => `${s.title} — ${s.detail}`),
+            avoidIngredients: res.routine?.pauseToday || [],
+            forecastAlert: res.alert72Hr?.message,
+            visionInsight: res.visionInsight || ''
+          },
+          awsMetrics: {
+            weatherLatencyMs: res.telemetry?.weatherMs || 120,
+            bedrockLatencyMs: res.telemetry?.bedrockMs || 810,
+            dbLatencyMs: res.telemetry?.dbMs || 40,
+            modelUsed: 'Amazon Nova Lite'
+          }
+        };
         this.loading = false;
-        this.savingLog = false;
         this.screen = 'results';
-        if (saveToDb) {
-          this.triggerSavedToast();
-          this.loadSavedLogs();
-        }
       },
       error: (err) => {
         this.loading = false;
-        this.savingLog = false;
-        alert('Backend error: ' + (err.error?.error || err.message));
+        alert('Analyze error: ' + (err.error?.error || err.message));
       }
     });
   }
 
   loadSavedLogs() {
-    if (!this.apiUrl) {
-      this.savedLogs = [
-        { city: 'Pune', date: 'Dec 17', stressScore: 8, temp: 15, humidity: 24, summary: 'Low humidity + hard water barrier risk.' },
-        { city: 'Baramati', date: 'Dec 16', stressScore: 6, temp: 16, humidity: 31, summary: 'Chilly dry morning; lukewarm shower advised.' }
-      ];
-      return;
-    }
-    this.http.get<any>(this.apiUrl).subscribe({
-      next: (res) => (this.savedLogs = res.logs || [])
+    this.http.get<any>(`${this.baseUrl}/api/checkins`).subscribe({
+      next: (res) => {
+        this.savedLogs = (res.records || []).map((r: any) => ({
+          city: r.city,
+          date: r.createdAt ? new Date(r.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : 'Recent',
+          stressScore: r.stressScore ?? 7,
+          temp: r.weather?.tempC ?? 16,
+          humidity: r.weather?.humidity ?? 30,
+          summary: `${r.skinCondition} · ${r.routineType}`
+        }));
+      },
+      error: () => {
+        // Keep empty list silently if table has no records yet
+        this.savedLogs = [];
+      }
     });
   }
 
   triggerSavedToast() {
     this.savedToast = true;
     setTimeout(() => (this.savedToast = false), 3000);
-  }
-
-  getDemoResponse(city: string, skinFeel: string, hasImage: boolean) {
-    const isDelhi = city.toLowerCase().includes('delhi');
-    return {
-      city,
-      telemetry: {
-        temp: isDelhi ? 11 : 15,
-        humidity: isDelhi ? 28 : 24,
-        windSpeed: 11,
-        aqi: isDelhi ? 285 : 165,
-        waterType: 'Hard Water Zone',
-        stressScore: isDelhi ? 9 : 8
-      },
-      plan: {
-        stressHeadline: `Humidity dropped to ${isDelhi ? '28%' : '24%'} in ${city}—high barrier dryness & smog risk.`,
-        bestOutdoorWindow: '11:00 AM – 3:00 PM (Morning smog clears & temperature peaks)',
-        showerGuide: `${city} Hard Water + Cold Alert: Keep shower lukewarm (<38°C) and apply moisturizer within 60 sec.`,
-        morningRoutine: [
-          'Gentle Non-Foaming Cleanser — Rinse with lukewarm water for 30 sec',
-          'Hydrating Layer on Damp Skin — Apply hyaluronic or glycerin serum',
-          'Ceramide Cream + SPF 30 — Tip: Add 2 drops raw glycerin + rosewater'
-        ],
-        nightRoutine: [
-          'Micellar / Mild Cream Wash — Lift trapped PM2.5 smog particles gently',
-          'Thick Barrier Repair Cream — Focus on cheeks, nose & around mouth',
-          'Petrolatum Seal — Apply on chapped lips, knuckles & heels before sleep'
-        ],
-        avoidIngredients: ['Foaming Sulfates (SLS)', 'Alcohol Toners', '10% Glycolic Acid'],
-        forecastAlert: `Tomorrow in ${city}: Min 13°C & 19% humidity — Dry cold wave incoming; layer thicker cream tonight.`,
-        visionInsight: hasImage
-          ? 'Uploaded Label/Skin Check: Avoid strong exfoliating acids today—low humidity + smog increases barrier irritation risk.'
-          : ''
-      },
-      awsMetrics: {
-        weatherLatencyMs: 118,
-        bedrockLatencyMs: 840,
-        dbLatencyMs: 42,
-        modelUsed: 'Amazon Nova Lite (apac.amazon.nova-lite-v1:0)'
-      }
-    };
   }
 }
