@@ -1,255 +1,201 @@
-<div class="app-shell">
-  <!-- Decorative CSS snowfall (pure CSS, no JS) -->
-  <div class="snow" aria-hidden="true">
-    <i class="flake" style="--x:4%;--s:4px;--d:15s;--delay:-3s;--drift:30px"></i>
-    <i class="flake" style="--x:10%;--s:6px;--d:19s;--delay:-11s;--drift:-40px;--o:.6"></i>
-    <i class="flake" style="--x:17%;--s:3px;--d:13s;--delay:-6s;--drift:25px"></i>
-    <i class="flake" style="--x:24%;--s:5px;--d:17s;--delay:-14s;--drift:-30px;--o:.7"></i>
-    <i class="flake" style="--x:31%;--s:4px;--d:21s;--delay:-8s;--drift:45px"></i>
-    <i class="flake" style="--x:38%;--s:7px;--d:23s;--delay:-17s;--drift:-35px;--o:.45;--b:1px"></i>
-    <i class="flake" style="--x:45%;--s:3px;--d:14s;--delay:-1s;--drift:20px"></i>
-    <i class="flake" style="--x:52%;--s:5px;--d:18s;--delay:-9s;--drift:-45px;--o:.7"></i>
-    <i class="flake" style="--x:59%;--s:4px;--d:16s;--delay:-12s;--drift:35px"></i>
-    <i class="flake" style="--x:66%;--s:6px;--d:22s;--delay:-5s;--drift:-25px;--o:.5;--b:1px"></i>
-    <i class="flake" style="--x:73%;--s:3px;--d:12s;--delay:-7s;--drift:30px"></i>
-    <i class="flake" style="--x:80%;--s:5px;--d:20s;--delay:-15s;--drift:-40px;--o:.7"></i>
-    <i class="flake" style="--x:86%;--s:4px;--d:16s;--delay:-4s;--drift:28px"></i>
-    <i class="flake" style="--x:92%;--s:7px;--d:24s;--delay:-19s;--drift:-30px;--o:.4;--b:1px"></i>
-    <i class="flake" style="--x:97%;--s:3px;--d:14s;--delay:-10s;--drift:-20px"></i>
-    <i class="flake" style="--x:50%;--s:4px;--d:26s;--delay:-21s;--drift:50px;--o:.6"></i>
-  </div>
+<div class="bg-glow g1"></div><div class="bg-glow g2"></div>
+<div class="snow" aria-hidden="true">
+  <span *ngFor="let f of flakes" class="flake" [style.left.%]="f.left" [style.width.px]="f.size" [style.height.px]="f.size"
+        [style.animation-delay.s]="f.delay" [style.animation-duration.s]="f.dur"></span>
+</div>
 
-  <!-- Top Navigation Bar -->
+<div class="app-shell">
   <header class="topbar">
     <div class="brand" (click)="screen = 'home'">
-      <span class="logo-dot">❄️</span>
-      <span>WinterShield <strong>AI</strong></span>
+      <span class="logo-ball"><i></i></span>
+      <span>ClearAir<strong>Window</strong></span>
     </div>
+    <nav class="steps">
+      <span [class.on]="screen === 'home'">1 · Setup</span><b></b>
+      <span [class.on]="screen === 'results'">2 · Compare</span><b></b>
+      <span [class.on]="screen === 'logs'">3 · Plans</span>
+    </nav>
     <div class="nav-actions">
-      <button class="pill-btn aws-pill" (click)="showAwsModal = true">⚡ AWS Stack</button>
-      <button class="pill-btn" (click)="screen = screen === 'logs' ? 'home' : 'logs'">
-        {{ screen === 'logs' ? '← Back' : '📋 Logs' }}
-      </button>
+      <button class="ghost-btn" (click)="showAwsModal = true">⚡ How it works</button>
+      <button class="ghost-btn" (click)="screen = screen === 'logs' ? 'home' : 'logs'">{{ screen === 'logs' ? '← Back' : '📅 My plans' }}</button>
     </div>
   </header>
 
-  <!-- SCREEN 1: HOME & DUAL-MODE CHECK-IN -->
-  <main *ngIf="screen === 'home'" class="screen-card home-card fade-in">
-    <div class="card-hero">
-      <h1>Winter Climate & Skin Shield</h1>
-      <p class="subtitle">Hyper-local cold, smog, hard-water & barrier protection.</p>
+  <!-- HOME -->
+  <main *ngIf="screen === 'home'" class="home fade-in">
+    <section class="hero">
+      <div class="hero-tag"><span class="live"></span> WINTER SMOG ALERT · CAMPUS CRICKET</div>
+      <h1>Don't let smog<br>stop <em>play.</em></h1>
+      <p class="lead">Pick the safest ground and the cleanest hour for practice. We compare air stations around your campus and tell you how far away and how fresh each reading is.</p>
+      <div class="stat-row">
+        <div><strong>3</strong><span>grounds compared</span></div>
+        <div><strong>5</strong><span>time slots checked</span></div>
+        <div><strong>1 hr</strong><span>auto refresh</span></div>
+      </div>
+      <svg class="stadium" viewBox="0 0 420 230" aria-hidden="true">
+        <defs>
+          <radialGradient id="glow"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset="1" stop-color="#7dd3fc" stop-opacity="0"/></radialGradient>
+          <linearGradient id="beam" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bae6fd" stop-opacity=".45"/><stop offset="1" stop-color="#bae6fd" stop-opacity="0"/></linearGradient>
+          <linearGradient id="turf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#14532d"/><stop offset="1" stop-color="#052e16"/></linearGradient>
+        </defs>
+        <polygon points="62,28 20,190 150,190" fill="url(#beam)"/><polygon points="358,28 270,190 400,190" fill="url(#beam)"/>
+        <circle cx="62" cy="28" r="26" fill="url(#glow)"/><circle cx="358" cy="28" r="26" fill="url(#glow)"/>
+        <rect x="60" y="30" width="4" height="150" fill="#475569"/><rect x="356" y="30" width="4" height="150" fill="#475569"/>
+        <ellipse cx="210" cy="170" rx="195" ry="52" fill="url(#turf)" stroke="#86efac" stroke-opacity=".35"/>
+        <ellipse cx="210" cy="170" rx="120" ry="30" fill="none" stroke="#fff" stroke-opacity=".25" stroke-dasharray="4 5"/>
+        <polygon points="196,142 224,142 238,198 182,198" fill="#d6c08a"/>
+        <g stroke="#fff" stroke-width="2"><path d="M205 138v-14M210 138v-14M215 138v-14M200 202v14M210 202v14M220 202v14" transform="translate(0,-2)"/></g>
+        <circle cx="262" cy="122" r="7" fill="#dc2626"/><path d="M256 121q6 3 12 0" stroke="#fff" stroke-width="1" fill="none"/>
+        <ellipse cx="120" cy="150" rx="110" ry="14" fill="#e0f2fe" opacity=".18"/><ellipse cx="300" cy="185" rx="120" ry="12" fill="#e0f2fe" opacity=".16"/>
+      </svg>
+    </section>
+
+    <section class="form-card">
+      <h2>Plan your session</h2>
+      <label class="field-label" for="campusInput">Where is your campus?</label>
+      <div class="input-wrap"><span>📍</span><input id="campusInput" type="text" [(ngModel)]="campus" placeholder="Type a city or campus" /></div>
+      <div class="chip-row">
+        <button *ngFor="let c of quickCampuses" class="chip" [class.active]="campus === c" (click)="campus = c">{{ c }}</button>
+      </div>
+
+      <span class="field-label mt">What are you planning?</span>
+      <div class="grid-2x2">
+        <button *ngFor="let s of sessions" class="session-card" [class.selected]="sessionType === s.label" (click)="sessionType = s.label">
+          <span class="session-icon">{{ s.icon }}</span>
+          <strong>{{ s.label }}</strong>
+          <small>{{ s.desc }}</small>
+        </button>
+      </div>
+
+      <button class="primary-btn" [disabled]="loading" (click)="compareGrounds()">
+        <span *ngIf="loading" class="spinner"></span>
+        {{ loading ? 'Checking air stations…' : 'Find my best ground & time →' }}
+      </button>
+    </section>
+  </main>
+
+  <!-- RESULTS -->
+  <main *ngIf="screen === 'results' && resultData" class="results fade-in">
+    <div class="scoreboard">
+      <button class="back-link" (click)="screen = 'home'">← Change</button>
+      <div class="sb-title"><small>MATCH-DAY AIR REPORT</small><h2>{{ resultData.campus }}</h2></div>
+      <div class="sb-cell"><small>TEMP</small><strong>{{ resultData.temp }}°C</strong></div>
+      <div class="sb-cell"><small>HUMIDITY</small><strong>{{ resultData.humidity }}%</strong></div>
+      <div class="sb-cell"><small>SESSION</small><strong class="sm">{{ sessionType }}</strong></div>
+      <div class="sb-cell hl"><small>BEST WINDOW</small><strong>{{ resultData.bestWindow }}</strong></div>
     </div>
 
-    <div class="home-grid">
-      <section class="panel panel-city">
-        <label class="field-label" for="cityInput">Your Indian City</label>
-        <input id="cityInput" type="text" [(ngModel)]="city" placeholder="Enter city (e.g., Pune, Baramati, Delhi)" class="text-input" />
-        <div class="chip-row">
-          <button *ngFor="let c of quickCities" class="chip" [class.active]="city === c" (click)="city = c">{{ c }}</button>
-        </div>
-      </section>
-
-      <section class="panel panel-feel">
-        <span class="field-label">How Does Your Skin Feel Today?</span>
-        <div class="grid-2x2">
-          <button
-            *ngFor="let item of skinFeels"
-            class="feel-card"
-            [class.selected]="skinFeel === item.label"
-            (click)="skinFeel = item.label">
-            <span class="feel-icon">{{ item.icon }}</span>
-            <span>{{ item.label }}</span>
+    <div class="dash">
+      <!-- LEFT RAIL -->
+      <aside class="rail">
+        <div class="card verdict">
+          <span class="badge-red">🏆 OUR PICK</span>
+          <div class="gauge-wrap">
+            <svg viewBox="0 0 130 130" class="gauge">
+              <circle cx="65" cy="65" r="54" class="g-bg"/>
+              <circle cx="65" cy="65" r="54" class="g-fg" [ngClass]="aqiInfo(bestGround.aqi).cls" [attr.stroke-dasharray]="gaugeDash(bestGround.aqi)" transform="rotate(-90 65 65)"/>
+            </svg>
+            <div class="gauge-text"><strong>{{ bestGround.aqi }}</strong><small>AQI</small></div>
+          </div>
+          <h3>{{ resultData.bestGroundName }}</h3>
+          <p class="aqi-text" [ngClass]="aqiInfo(bestGround.aqi).cls">{{ aqiInfo(bestGround.aqi).emoji }} {{ aqiInfo(bestGround.aqi).text }}</p>
+          <p class="summary">{{ resultData.captainSummary }}</p>
+          <button class="primary-btn sm" [disabled]="savingLog" (click)="lockPracticeSlot()">
+            {{ savedToast ? '✅ Plan saved!' : (savingLog ? 'Saving…' : '📌 Save this practice plan') }}
           </button>
         </div>
-      </section>
 
-      <section class="panel panel-scan">
-        <span class="field-label">Dual-Purpose AI Vision Scanner (Optional)</span>
-        <div class="upload-box">
-          <input type="file" accept="image/*" id="photoInput" (change)="onFileSelected($event)" class="sr-only" />
-          <label for="photoInput" class="upload-trigger" *ngIf="!selectedFileName">
-            <span>📷 Upload <strong>Skin Photo</strong> OR <strong>Product Ingredient Label</strong></span>
-            <small>Powered by Amazon S3 + Bedrock Nova Lite Vision</small>
-          </label>
-          <div class="file-ready" *ngIf="selectedFileName">
-            <span>✅ {{ selectedFileName }}</span>
-            <button class="clear-btn" (click)="clearImage()">Remove</button>
-          </div>
+        <div class="card radar-card">
+          <h4>Sensor map <small>distance from your pitch</small></h4>
+          <svg viewBox="0 0 300 300" class="radar">
+            <circle cx="150" cy="150" r="134" class="ring"/><circle cx="150" cy="150" r="92" class="ring"/><circle cx="150" cy="150" r="50" class="ring"/>
+            <text x="150" y="20" class="rl">20 km</text>
+            <ng-container *ngFor="let g of resultData.grounds; let i = index">
+              <line x1="150" y1="150" [attr.x2]="radar(g,i).x" [attr.y2]="radar(g,i).y" class="spoke" [class.stale]="g.lastReportedMins > 60"/>
+              <circle [attr.cx]="radar(g,i).x" [attr.cy]="radar(g,i).y" r="13" class="node" [ngClass]="aqiInfo(g.aqi).cls" [class.stale]="g.lastReportedMins > 60"/>
+              <text [attr.x]="radar(g,i).x" [attr.y]="radar(g,i).y + 4" class="nt">{{ g.aqi }}</text>
+            </ng-container>
+            <circle cx="150" cy="150" r="10" fill="#ef4444"/><text x="150" y="154" class="nt">🏏</text>
+          </svg>
+          <p class="note">Dashed grey dots are stale readings. Treat those as a guess.</p>
         </div>
-      </section>
-
-      <div class="panel-cta">
-        <button class="primary-btn" [class.is-loading]="loading" [disabled]="loading" (click)="analyzeWeatherAndCare(false)">
-          {{ loading ? 'Analyzing Live Weather, AQI & Bedrock AI...' : 'Analyze Weather & Care Plan →' }}
-        </button>
-      </div>
-    </div>
-  </main>
-
-  <!-- SCREEN 2: 2-TAB LIVE CARE DASHBOARD -->
-  <main *ngIf="screen === 'results' && resultData" class="screen-card results-card fade-in">
-    <div class="result-header">
-      <button class="back-link" (click)="screen = 'home'">← Change City</button>
-      <h2>{{ resultData.city }} · Today's Shield</h2>
-    </div>
-
-    <div class="results-grid">
-      <!-- Left column: live conditions -->
-      <aside class="side-col">
-        <div class="telemetry-row">
-          <div class="metric-box">
-            <span class="metric-icon">🌡️</span>
-            <strong>{{ resultData.telemetry.temp }}°C</strong>
-            <span>Cold Air</span>
-          </div>
-          <div class="metric-box">
-            <span class="metric-icon">💧</span>
-            <strong>{{ resultData.telemetry.humidity }}%</strong>
-            <span>Humidity</span>
-          </div>
-          <div class="metric-box"
-               [class.aqi-bad]="resultData.telemetry.aqi > 150"
-               [class.aqi-mid]="resultData.telemetry.aqi > 100 && resultData.telemetry.aqi <= 150">
-            <span class="metric-icon">🌫️</span>
-            <strong>{{ resultData.telemetry.aqi }}</strong>
-            <span>US AQI</span>
-          </div>
-          <div class="metric-box" *ngIf="resultData.telemetry.windSpeed">
-            <span class="metric-icon">💨</span>
-            <strong>{{ resultData.telemetry.windSpeed }}</strong>
-            <span>Wind km/h</span>
-          </div>
-        </div>
-
-        <div class="stress-card"
-             [class.level-low]="resultData.telemetry.stressScore < 4"
-             [class.level-high]="resultData.telemetry.stressScore >= 7">
-          <div class="stress-top">
-            <span>Winter Stress Score</span>
-            <strong>{{ resultData.telemetry.stressScore }}/10 ({{ resultData.telemetry.stressScore >= 7 ? 'High' : (resultData.telemetry.stressScore >= 4 ? 'Moderate' : 'Low') }})</strong>
-          </div>
-          
-          <div class="progress-track">
-            <div class="progress-fill" [style.width.%]="resultData.telemetry.stressScore * 10"></div>
-          </div>
-          <p class="stress-note">{{ resultData.plan.stressHeadline }}</p>
-        </div>
-
-<!-- Vision Scanner Alert (Shows automatically whenever a photo is uploaded!) -->
-<div class="vision-alert" *ngIf="resultData?.plan?.visionInsight">
-  <strong>🔍 AI Product / Skin Vision Verdict:</strong>
-  <p style="margin: 4px 0 0;">{{ resultData.plan.visionInsight }}</p>
-</div>
-
       </aside>
 
-      <!-- Right column: tabs + save -->
+      <!-- MAIN -->
       <section class="main-col">
+        <div class="legend">
+          <span><i class="dot good"></i>Good 0–100</span><span><i class="dot mid"></i>Okay 101–150</span>
+          <span><i class="dot high"></i>Poor 151–200</span><span><i class="dot bad"></i>Unsafe 200+</span>
+        </div>
         <div class="main-tabs">
-          <button [class.active]="activeTab === 'routine'" (click)="activeTab = 'routine'">🧴 Skin Routine</button>
-          <button [class.active]="activeTab === 'climate'" (click)="activeTab = 'climate'">🌤️ Climate & Water</button>
+          <button [class.active]="activeTab === 'grounds'" (click)="activeTab = 'grounds'">🏟️ Compare grounds</button>
+          <button [class.active]="activeTab === 'hourly'" (click)="activeTab = 'hourly'">⏱️ Best time today</button>
         </div>
 
-        <!-- TAB A: SKIN ROUTINE -->
-        <div *ngIf="activeTab === 'routine'" class="tab-body">
-          <div class="sub-toggle">
-            <button [class.active]="routineTime === 'morning'" (click)="routineTime = 'morning'">☀️ Morning</button>
-            <button [class.active]="routineTime === 'night'" (click)="routineTime = 'night'">🌙 Night</button>
-          </div>
+        <div *ngIf="activeTab === 'grounds'" class="ground-list">
+          <article class="card ground-card" *ngFor="let g of resultData.grounds; let i = index" [class.top-pick]="g.recommended">
+            <div class="rank">#{{ i + 1 }}</div>
+            <div class="g-body">
+              <div class="g-head">
+                <h3>{{ g.name }}</h3>
+                <span class="pick-tag" *ngIf="g.recommended">BEST CHOICE</span>
+                <span class="trust-pill" [ngClass]="trustLevel(g).cls">{{ trustLevel(g).text }}</span>
+              </div>
+              <p class="ground-verdict">{{ g.note }}</p>
+              <div class="meters">
+                <div><small>📍 Sensor distance</small><strong>{{ g.distanceKm }} km</strong></div>
+                <div>
+                  <small>🕒 Last updated · {{ ago(g.lastReportedMins) }}</small>
+                  <div class="fresh"><div [style.width.%]="freshPct(g.lastReportedMins)" [ngClass]="trustLevel(g).cls"></div></div>
+                </div>
+                <div><small>Could be off by</small><strong>±{{ g.uncertainty }} AQI</strong></div>
+              </div>
+              <small class="worst">Worst case if the reading is wrong: <strong>AQI {{ g.worstCase }}</strong> · PM2.5 {{ g.pm25 }} µg/m³</small>
+            </div>
+            <div class="aqi-box" [ngClass]="aqiInfo(g.aqi).cls"><strong>{{ g.aqi }}</strong><span>{{ aqiInfo(g.aqi).text }}</span></div>
+          </article>
+        </div>
 
-          <div class="unified-card">
-            <div
-              class="step-row"
-              *ngFor="let step of (routineTime === 'morning' ? resultData.plan.morningRoutine : resultData.plan.nightRoutine); let idx = index">
-              <span class="step-num">{{ idx + 1 }}</span>
-              <p>{{ step }}</p>
+        <div *ngIf="activeTab === 'hourly'" class="card hourly">
+          <h4>Air quality through the day <small>shorter bar = cleaner air</small></h4>
+          <div class="cols">
+            <div class="col" *ngFor="let slot of resultData.hourlySlots" [class.safe]="slot.safe">
+              <strong class="v">{{ slot.aqi }}</strong>
+              <div class="bar-area"><div class="bar" [style.height.%]="(slot.aqi / 320) * 100"></div></div>
+              <b>{{ slot.time }}</b>
+              <span class="st">{{ slot.status }}</span>
+              <small>{{ slot.note }}</small>
             </div>
           </div>
-
-          <div class="avoid-box">
-            <span class="avoid-title">⚠️ Pause Today (Ingredients to Avoid):</span>
-            <div class="avoid-pills">
-              <span class="red-pill" *ngFor="let ing of resultData.plan.avoidIngredients">{{ ing }}</span>
-            </div>
-          </div>
         </div>
-
-        <!-- TAB B: CLIMATE & HARD WATER -->
-        <div *ngIf="activeTab === 'climate'" class="tab-body">
-          <div class="info-card green-card">
-            <strong>🌿 Best Outdoor Exercise Window</strong>
-            <p>{{ resultData.plan.bestOutdoorWindow }}</p>
-          </div>
-
-          <div class="info-card blue-card">
-            <strong>🚿 {{ resultData.telemetry.waterType }} & Shower Guide</strong>
-            <p>{{ resultData.plan.showerGuide }}</p>
-          </div>
-
-          <div class="info-card amber-card">
-            <strong>📉 72-Hour Forecast Alert</strong>
-            <p>{{ resultData.plan.forecastAlert }}</p>
-          </div>
-        </div>
-
-        <button class="primary-btn save-btn" [class.is-loading]="savingLog" [disabled]="savingLog" (click)="analyzeWeatherAndCare(true)">
-          {{ savedToast ? '✅ Saved to DynamoDB!' : (savingLog ? 'Saving to DynamoDB...' : "Save Today's Check-In") }}
-        </button>
       </section>
     </div>
   </main>
 
-  <!-- SCREEN 3: 72-HR ALERT & DYNAMODB CHECK-IN LOGS -->
-  <main *ngIf="screen === 'logs'" class="screen-card logs-card fade-in">
-    <h2>Saved Check-Ins (DynamoDB)</h2>
-    <p class="subtitle">Your past climate & skin barrier logs stored in Mumbai (ap-south-1).</p>
-
-    <p class="empty-note" *ngIf="!savedLogs.length">No check-ins saved yet. Analyze a city, then save today's check-in.</p>
-
-    <div class="log-grid">
-      <div class="log-card" *ngFor="let log of savedLogs">
-        <div class="log-top">
-          <strong>{{ log.city }} · {{ log.date }}</strong>
-          <span class="score-badge">Stress {{ log.stressScore }}/10</span>
+  <!-- SAVED -->
+  <main *ngIf="screen === 'logs'" class="fade-in">
+    <div class="card pad">
+      <h2>📅 My practice plans</h2>
+      <p class="muted">Your saved grounds and clean-air slots.</p>
+      <p class="empty-note" *ngIf="!savedLogs.length">🧊 Nothing saved yet. Compare a campus and save your best slot.</p>
+      <div class="logs-grid">
+        <div class="log-card" *ngFor="let log of savedLogs">
+          <div class="log-top"><strong>{{ log.ground }}</strong><span class="badge-red">AQI {{ log.aqi }}</span></div>
+          <small>{{ log.date }} · {{ log.session }}</small>
+          <p>{{ log.window }}</p>
         </div>
-        <small>{{ log.temp }}°C · {{ log.humidity }}% Humidity</small>
-        <p>{{ log.summary }}</p>
       </div>
     </div>
   </main>
 
-  <!-- SCREEN 4: LIVE AWS ARCHITECTURE & LATENCY MODAL -->
   <div class="modal-backdrop" *ngIf="showAwsModal" (click)="showAwsModal = false">
     <div class="modal-box" (click)="$event.stopPropagation()">
-      <div class="modal-head">
-        <h3>⚡ Powered by AWS · Live Pipeline</h3>
-        <button class="close-x" (click)="showAwsModal = false" aria-label="Close">✕</button>
-      </div>
-      <div class="aws-node">
-        <span><i class="dot"></i>Frontend Hosting</span>
-        <strong>AWS Amplify (Angular) · Active</strong>
-      </div>
-            <div class="aws-node">
-        <span>API Routing & Security</span>
-        <strong>Amazon API Gateway (HTTP) · Active</strong>
-      </div>
-
-      <div class="aws-node">
-        <span><i class="dot"></i>Serverless Compute</span>
-        <strong>AWS Lambda (ap-south-1) · Ready</strong>
-      </div>
-      <div class="aws-node">
-        <span><i class="dot"></i>Weather & AQI Feed</span>
-        <strong>Open-Meteo · {{ resultData?.awsMetrics?.weatherLatencyMs || 115 }}ms</strong>
-      </div>
-      <div class="aws-node">
-        <span><i class="dot"></i>Generative AI & Vision</span>
-        <strong>Amazon Bedrock Nova Lite · {{ resultData?.awsMetrics?.bedrockLatencyMs || 820 }}ms</strong>
-      </div>
-      <div class="aws-node">
-        <span><i class="dot"></i>Database & Storage</span>
-        <strong>DynamoDB + S3 · {{ resultData?.awsMetrics?.dbLatencyMs || 38 }}ms</strong>
-      </div>
+      <div class="modal-head"><h3>⚡ How ClearAir Window works</h3><button class="close-x" (click)="showAwsModal = false">✕</button></div>
+      <div class="aws-node"><span>App hosting</span><strong>AWS Amplify (Angular)</strong></div>
+      <div class="aws-node"><span>Backend</span><strong>API Gateway + Lambda (ap-south-1)</strong></div>
+      <div class="aws-node"><span>Hourly refresh</span><strong>EventBridge · {{ resultData?.awsMetrics?.eventBridgeSync || 'Hourly rule ready' }}</strong></div>
+      <div class="aws-node"><span>Air data</span><strong>Open-Meteo · {{ resultData?.awsMetrics?.weatherLatencyMs || 128 }}ms</strong></div>
+      <div class="aws-node"><span>Saved plans</span><strong>DynamoDB · {{ resultData?.awsMetrics?.dbLatencyMs || 41 }}ms</strong></div>
     </div>
   </div>
 </div>
