@@ -57,6 +57,10 @@
       <div class="chip-row">
         <button *ngFor="let c of quickCampuses" class="chip" [class.active]="campus === c" (click)="campus = c">{{ c }}</button>
       </div>
+          <label class="field-label mt" for="collegeInput">Your college or ground (optional)</label>
+    <div class="input-wrap"><span>🏏</span>
+      <input id="collegeInput" type="text" [(ngModel)]="collegeName" placeholder="e.g. Vidya Pratishthan College" />
+    </div>
 
       <span class="field-label mt">What are you planning?</span>
       <div class="grid-2x2">
@@ -67,6 +71,7 @@
         </button>
       </div>
 
+      <p class="err" *ngIf="errorMsg">{{ errorMsg }}</p>
       <button class="primary-btn" [disabled]="loading" (click)="compareGrounds()">
         <span *ngIf="loading" class="spinner"></span>
         {{ loading ? 'Checking air stations…' : 'Find my best ground & time →' }}
@@ -76,6 +81,8 @@
 
   <!-- RESULTS -->
   <main *ngIf="screen === 'results' && resultData" class="results fade-in">
+    <div class="sample-note" *ngIf="dataNote">ℹ️ {{ dataNote }}</div>
+
     <div class="scoreboard">
       <button class="back-link" (click)="screen = 'home'">← Change</button>
       <div class="sb-title"><small>MATCH-DAY AIR REPORT</small><h2>{{ resultData.campus }}</h2></div>
@@ -106,7 +113,8 @@
         </div>
 
         <div class="card radar-card">
-          <h4>Sensor map <small>distance from your pitch</small></h4>
+          <h4>Sensor proximity <small>how close each ground is to a station</small></h4>
+
           <svg viewBox="0 0 300 300" class="radar">
             <circle cx="150" cy="150" r="134" class="ring"/><circle cx="150" cy="150" r="92" class="ring"/><circle cx="150" cy="150" r="50" class="ring"/>
             <text x="150" y="20" class="rl">20 km</text>
@@ -138,6 +146,7 @@
             <div class="g-body">
               <div class="g-head">
                 <h3>{{ g.name }}</h3>
+                <span class="trust-pill mid" *ngIf="g.kind">{{ g.kind }}</span>
                 <span class="pick-tag" *ngIf="g.recommended">BEST CHOICE</span>
                 <span class="trust-pill" [ngClass]="trustLevel(g).cls">{{ trustLevel(g).text }}</span>
               </div>
@@ -194,7 +203,7 @@
       <div class="aws-node"><span>App hosting</span><strong>AWS Amplify (Angular)</strong></div>
       <div class="aws-node"><span>Backend</span><strong>API Gateway + Lambda (ap-south-1)</strong></div>
       <div class="aws-node"><span>Hourly refresh</span><strong>EventBridge · {{ resultData?.awsMetrics?.eventBridgeSync || 'Hourly rule ready' }}</strong></div>
-      <div class="aws-node"><span>Air data</span><strong>Open-Meteo · {{ resultData?.awsMetrics?.weatherLatencyMs || 128 }}ms</strong></div>
+      <div class="aws-node"><span>Air data</span><strong>WAQI Stations + Open-Meteo · {{ resultData?.awsMetrics?.weatherLatencyMs || 128 }}ms</strong></div>
       <div class="aws-node"><span>Saved plans</span><strong>DynamoDB · {{ resultData?.awsMetrics?.dbLatencyMs || 41 }}ms</strong></div>
     </div>
   </div>
