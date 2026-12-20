@@ -145,3 +145,21 @@ h1 em{font-style:normal;background:linear-gradient(90deg,#f87171,#fbbf24);-webki
 .close-x{background:none;border:none;font-size:1.1rem;cursor:pointer;color:#fff}
 .aws-node{display:flex;justify-content:space-between;gap:10px;padding:11px 12px;background:rgba(255,255,255,.05);border-radius:10px;margin-bottom:8px;font-size:.82rem}
 .aws-node span{color:var(--mu)}
+
+/* real-data version additions */
+.err{color:#fda4af;font-size:.85rem;margin-top:14px}
+.sample-note{background:rgba(251,191,36,.12);border:1px solid rgba(251,191,36,.4);color:#fde68a;padding:10px 14px;border-radius:12px;font-size:.84rem;margin-bottom:14px}
+.kind-pill{font-size:.7rem;font-weight:700;padding:3px 10px;border-radius:999px;background:rgba(125,211,252,.15);color:var(--ice)}
+.spark{width:100%;height:60px;margin-top:8px}
+.stations{margin-top:10px;font-size:.78rem}
+.stations summary{cursor:pointer;color:var(--ice);font-weight:700}
+.st-row{display:grid;grid-template-columns:2fr 1fr 1.1fr 1.1fr 1fr;gap:8px;padding:7px 8px;border-radius:8px;color:var(--mu);align-items:center}
+.st-head{font-size:.68rem;text-transform:uppercase;letter-spacing:.05em}
+.st-row.chosen{background:rgba(52,211,153,.12);color:#fff}
+.st-name b{color:var(--good);font-size:.7rem}
+@media(max-width:640px){.st-row{grid-template-columns:1.6fr 1fr 1fr}.st-row span:nth-child(n+4){display:none}}
+
+.st-help{margin:8px 0 4px;font-size:.74rem;color:var(--mu)}
+
+.badge-red.warn{background:#b45309}
+.session-advice{margin-top:10px;font-size:.82rem;line-height:1.5;color:var(--tx);background:rgba(125,211,252,.1);border:1px solid rgba(125,211,252,.3);padding:10px 12px;border-radius:10px;text-align:left}

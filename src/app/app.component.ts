@@ -1,9 +1,12 @@
 import { Component, OnInit } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
+import * as L from 'leaflet';
 
-import { forkJoin, of } from 'rxjs';
-import { catchError, delay } from 'rxjs/operators';
-
+export interface GroundTarget {
+  name: string;
+  lat?: number;
+  lon?: number;
+}
 
 @Component({
   selector: 'app-root',
@@ -11,7 +14,9 @@ import { catchError, delay } from 'rxjs/operators';
   styleUrls: ['./app.component.css']
 })
 export class AppComponent implements OnInit {
-  private baseUrl = 'https://e9pjo53j66.execute-api.ap-south-1.amazonaws.com/'; // <-- PASTE YOUR LAMBDA API URL HERE
+  private readonly baseUrl = 'https://e9pjo53j66.execute-api.ap-south-1.amazonaws.com'; // no trailing slash
+  private readonly nominatimUrl = 'https://nominatim.openstreetmap.org/search';
+  private compareRunId = 0;
 
   screen: 'home' | 'results' | 'logs' = 'home';
   activeTab: 'grounds' | 'hourly' = 'grounds';
@@ -27,8 +32,8 @@ export class AppComponent implements OnInit {
     dur: 9 + (i % 5) * 3
   }));
 
-  campus = 'Baramati';
-  quickCampuses = ['Baramati', 'Pune', 'Mumbai', 'Delhi'];
+  campus = 'Nagpur';
+  quickCampuses = ['Nagpur', 'Pune', 'Mumbai', 'Delhi'];
   sessionType = 'Morning Nets (6–9 AM)';
   sessions = [
     { label: 'Morning Nets (6–9 AM)', icon: '🌅', desc: 'Bowling spells & cardio' },
@@ -40,35 +45,78 @@ export class AppComponent implements OnInit {
   collegeName = '';
   errorMsg = '';
   dataNote = '';
+  comparisonNote = '';
+
+  history: { time: string; aqi: number }[] = [];
+  lastSync = '';
 
   resultData: any = null;
   savedLogs: any[] = [];
 
   constructor(private http: HttpClient) {}
 
-  ngOnInit() {
+   ngOnInit() {
+    const h = new Date().getHours();
+    if (h >= 18) this.sessionType = 'Fitness & Sprints';
+    else if (h >= 13) this.sessionType = 'Afternoon Match (3–6 PM)';
+    else if (h >= 9) this.sessionType = 'Midday Drills (10 AM–1 PM)';
+    else this.sessionType = 'Morning Nets (6–9 AM)';
+
     this.loadSavedLogs();
+    this.initCaptainGps();
   }
+
 
   // ---------- Plain-language helpers ----------
-  aqiInfo(aqi: number) {
-    if (aqi <= 100) return { text: 'Good to play', cls: 'good', emoji: '😀' };
-    if (aqi <= 150) return { text: 'Okay, go easy', cls: 'mid', emoji: '😐' };
-    if (aqi <= 200) return { text: 'Poor air, short sessions', cls: 'high', emoji: '😷' };
-    return { text: 'Unsafe, skip outdoors', cls: 'bad', emoji: '🚫' };
-  }
+ aqiInfo(aqi: number) {
+  if (aqi <= 50) return { text: 'Good to play', cls: 'good', emoji: '😀' };
+  if (aqi <= 100) return { text: 'Satisfactory, safe to play', cls: 'good', emoji: '🙂' };
+  if (aqi <= 200) return { text: 'Moderate, go easy', cls: 'mid', emoji: '😐' };
+  if (aqi <= 300) return { text: 'Poor air, short sessions', cls: 'high', emoji: '😷' };
+  return { text: 'Very poor / unsafe, skip outdoors', cls: 'bad', emoji: '🚫' };
+}
 
-  ago(mins: number) {
+  ago(mins: number | null) {
+    if (mins == null) return 'time unknown';
     if (mins < 60) return `${mins} min ago`;
     const h = mins / 60;
+    if (h >= 48) return `${Math.round(h / 24)} days ago`;
     return `${h.toFixed(h % 1 === 0 ? 0 : 1)} hr ago`;
   }
 
-  trustLevel(g: any) {
-    if (g.lastReportedMins <= 45 && g.distanceKm <= 5) return { text: 'Reliable', cls: 'good', hint: 'Close by and fresh' };
-    if (g.lastReportedMins <= 90 && g.distanceKm <= 10) return { text: 'Fairly reliable', cls: 'mid', hint: 'Fresh, but not right at the pitch' };
-    return { text: 'Old or far', cls: 'stale', hint: 'Far away or old. Treat it as a guess' };
+     
+  get modeBadge(): 'LIVE NOW' | 'FORECAST' | 'TOMORROW FORECAST' {
+    const h = new Date().getHours() + new Date().getMinutes() / 60;
+    const windows: Record<string, [number, number]> = {
+      'Morning Nets (6–9 AM)': [6, 9],
+      'Midday Drills (10 AM–1 PM)': [10, 13],
+      'Afternoon Match (3–6 PM)': [15, 18]
+    };
+    const w = windows[this.sessionType];
+    if (!w) return 'LIVE NOW';
+    if (h > w[1]) return 'TOMORROW FORECAST';
+    if (h >= w[0] - 1) return 'LIVE NOW';
+    return 'FORECAST';
   }
+
+
+
+  trustLevel(g: any) {
+    if (g.lastReportedMins == null) {
+      return { text: 'Age unknown', cls: 'stale', hint: 'This source does not say when it was updated. Treat it as a guess' };
+    }
+    if (g.lastReportedMins <= 45 && g.distanceKm <= 5) {
+      return { text: 'Reliable', cls: 'good', hint: 'Close by and fresh' };
+    }
+    if (g.lastReportedMins <= 90 && g.distanceKm <= 10) {
+      return { text: 'Fairly reliable', cls: 'mid', hint: 'Fresh, but not right at the pitch' };
+    }
+    if (g.distanceKm <= 5) {
+      return { text: `${this.ago(g.lastReportedMins)} data`, cls: 'mid', hint: 'Close sensor, slightly older reading' };
+    }
+    return { text: 'Far sensor', cls: 'stale', hint: 'Far away from the pitch. Treat it as a guide' };
+  }
+
 
   // ---------- Visual helpers ----------
   gaugeDash(aqi: number) {
@@ -76,12 +124,13 @@ export class AppComponent implements OnInit {
     return `${(Math.min(aqi, 300) / 300) * c} ${c}`;
   }
 
-  freshPct(mins: number) {
+  freshPct(mins: number | null) {
+    if (mins == null) return 6;
     return Math.max(6, 100 - (Math.min(mins, 240) / 240) * 100);
   }
 
   radar(g: any, i: number) {
-    const angle = [-60, 40, 160][i % 3] * (Math.PI / 180);
+    const angle = [-60, 40, 160, 100, -140, 220][i % 6] * (Math.PI / 180);
     const r = 34 + (Math.min(g.distanceKm, 20) / 20) * 100;
     return { x: 150 + r * Math.cos(angle), y: 150 + r * Math.sin(angle) };
   }
@@ -90,274 +139,519 @@ export class AppComponent implements OnInit {
     return this.resultData?.grounds?.[0];
   }
 
-  // ---------- API ----------
-    compareGrounds() {
-    if (!this.campus.trim()) return;
-    this.loading = true;
-    this.errorMsg = '';
+  // ---------- Does the chosen session fit a clear window? ----------
+  private slotHour(time: string) {
+    const m = String(time).match(/(\d+):(\d+)\s*(AM|PM)/i);
+    if (!m) return NaN;
+    let h = Number(m[1]) % 12;
+    if (/pm/i.test(m[3])) h += 12;
+    return h + Number(m[2]) / 60;
+  }
 
-    const city = this.campus.trim();
-    const typedGround = this.collegeName.trim();
-    const osmEndpoint = ['https://', 'nominatim.', 'openstreetmap.org', '/search'].join('');
+  private sessionAdvice(slots: any[], bestWindow: string) {
+    const ranges: Record<string, [number, number] | null> = {
+      'Morning Nets (6–9 AM)':[6,9],
+      'Midday Drills (10 AM–1 PM)':[10 , 13],
+      'Afternoon Match (3–6 PM)':[15,18],
+      'Fitness & Sprints': null
+    };
+    const range = ranges[this.sessionType];
+    const hasWindow = slots.some((s) => s.safe);
+    if (!slots.length) return '';
 
-    // Search "stadium" first, then "cricket ground" so major cricket venues appear first
-   const q1 = new HttpParams().set('format', 'json').set('limit', '8').set('countrycodes', 'in').set('accept-language', 'en').set('q', `cricket stadium in ${city}`);
-const q2 = new HttpParams().set('format', 'json').set('limit', '8').set('countrycodes', 'in').set('accept-language', 'en').set('q', `cricket ground in ${city}`);
+    if (!range) {
+      return hasWindow
+        ? `For hard training, the cleanest time today is ${bestWindow}.`
+        : 'No clear window today for hard training. Keep it indoors or light.';
+    }
 
-    forkJoin([
-      this.http.get<any[]>(osmEndpoint, { params: q1 }).pipe(catchError(() => of([]))),
-      this.http.get<any[]>(osmEndpoint, { params: q2 }).pipe(catchError(() => of([])))
-    ]).subscribe(([p1, p2]) => {
-      const places = [...(p1 || []), ...(p2 || [])];
-      const badExact = new Set(['cricket ground', 'ground', 'stadium', 'playground', 'pitch', 'sports ground']);
-      const badWords = ['bullock', 'kabaddi', 'racing', 'swimming', 'tennis', 'football', 'hockey', 'golf', 'badminton', 'basketball'];
-      const targetGrounds: string[] = [];
+    const nowHour = new Date().getHours() + new Date().getMinutes() / 60;
 
-      if (typedGround) targetGrounds.push(typedGround);
+    // Case 1: Session already ended today (e.g., checking Morning Nets at 6:52 PM)
+    if (nowHour > range[1]) {
+      return `Today's ${this.sessionType} has ended. Showing live sensor rankings right now to help you pick a ground ahead of tomorrow.`;
+    }
 
-      for (const p of places) {
-        const name = (p.display_name || '').split(',')[0].trim();
-        const lower = name.toLowerCase();
-        const isIrrelevant = badExact.has(lower) || badWords.some(w => lower.includes(w));
+    // Case 2: Session is later today (e.g., checking Afternoon Match at 6:00 AM)
+    const isFutureToday = nowHour < range[0] - 1;
+    const prefix = isFutureToday ? 'Forecast for later today: ' : '';
 
-        if (
-          name.length > 4 &&
-          !isIrrelevant &&
-          !targetGrounds.some(g => g.toLowerCase() === lower)
-        ) {
-          targetGrounds.push(name);
+    const inside = slots.filter((s) => {
+      const h = this.slotHour(s.time);
+      return h >= range[0] - 1 && h <= range[1] + 1;
+    });
+    if (!inside.length) return '';
+
+    if (inside.every((s) => s.safe)) {
+      return `${prefix}Your ${this.sessionType} fits a clear window${isFutureToday ? ' (re-check closer to match time for live readings)' : ''}.`;
+    }
+
+    const avg = Math.round(inside.reduce((a, s) => a + s.aqi, 0) / inside.length);
+    return (
+      `${prefix}Your ${this.sessionType} falls in a smoggy period (predicted AQI ~${avg}). ` +
+      (hasWindow ? `A better time today: ${bestWindow}.` : 'There is no clear window today, so consider an indoor session.')
+    );
+  }
+
+  // ---------- small promise helpers ----------
+  private wait(ms: number) {
+    return new Promise<void>((r) => setTimeout(r, ms));
+  }
+
+  private getJson(url: string, params?: HttpParams): Promise<{ data: any; status: number; ok: boolean }> {
+    return new Promise((resolve) => {
+      this.http.get<any>(url, { params, observe: 'response' }).subscribe({
+        next: (res) => resolve({ data: res.body, status: res.status, ok: true }),
+        error: (e) => {
+          console.error('[ClearAir] API request failed:', {
+            url,
+            status: e.status ?? 0,
+            message: e.message,
+            backendError: e.error?.error || e.error
+          });
+          resolve({ data: null, status: e.status ?? 0, ok: false });
         }
-        if (targetGrounds.length >= 3) break;
-      }
-
-      const defaults = [`${city} Main Campus Ground`, `${city} District Stadium`, `${city} Sports Complex`];
-      for (const d of defaults) {
-        if (targetGrounds.length >= 3) break;
-        if (!targetGrounds.some(g => g.toLowerCase() === d.toLowerCase())) {
-          targetGrounds.push(d);
-        }
-      }
-
-      // Stagger requests by 250ms each so WAQI never rate-limits burst calls
-      const requests = targetGrounds.map((gName, idx) =>
-        of(null).pipe(
-          delay(idx * 250),
-          // switchMap not needed if we trigger inside subscribe, or use inner http call:
-          catchError(() => of(null))
-        )
-      );
-
-      // Clean staggered execution without extra imports:
-      Promise.all(
-        targetGrounds.map((gName, idx) =>
-          new Promise<any>((resolve) =>
-            setTimeout(() => {
-              this.http.post<any>(`${this.baseUrl}/api/analyze`, {
-                city,
-                groundName: gName,
-                skinCondition: this.sessionType
-              }).subscribe({
-                next: (res) => resolve(res),
-                error: (err) => resolve({ _error: err })
-              });
-            }, idx * 250)
-          )
-        )
-      ).then((responses) => {
-        const valid = responses.filter((r) => r && !r._error && Array.isArray(r.grounds) && r.grounds.length > 0);
-
-        if (valid.length === 0) {
-          const firstErr = String(responses[0]?._error?.error?.error || '');
-          if (firstErr.includes('not found')) {
-            this.loading = false;
-            this.errorMsg = `We couldn't find "${city}". Try a nearby town or city.`;
-            return;
-          }
-          this.finishMulti(null, city);
-          return;
-        }
-
-        this.finishMulti(valid, city);
       });
     });
   }
 
+  private postAnalyze(body: any): Promise<any> {
+    return new Promise((resolve) => {
+      this.http.post<any>(`${this.baseUrl}/api/analyze`, body).subscribe({
+        next: (r) => resolve(r),
+        error: (e) => resolve({ _error: e })
+      });
+    });
+  }
 
-  private finishMulti(results: any[] | null, city: string) {
+  private km(a1: number, o1: number, a2: number, o2: number) {
+    const r = (d: number) => (d * Math.PI) / 180;
+    const x =
+      Math.sin(r(a2 - a1) / 2) ** 2 +
+      Math.cos(r(a1)) * Math.cos(r(a2)) * Math.sin(r(o2 - o1) / 2) ** 2;
+    return 6371 * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
+  }
+
+  // ---------- 1. Find real grounds (OpenStreetMap via the Lambda, with Nominatim fallback) ----------
+  private async discoverGrounds(city: string): Promise<GroundTarget[]> {
+    try {
+      const { data: response, ok, status } = await this.getJson(
+        `${this.baseUrl}/api/grounds`,
+        new HttpParams().set('city', city)
+      );
+
+      if (!ok || !response || !Array.isArray(response.grounds)) {
+        console.warn('[ClearAir] Ground finder gave no usable answer, trying Nominatim:', { status, response });
+        return this.discoverViaNominatim(city);
+      }
+      if (response.cityCoordinates) {
+  this.discoveredCityCoords = response.cityCoordinates;
+}
+
+      const rawCount = response.grounds.length;
+      const grounds: GroundTarget[] = response.grounds
+        .filter((g: any) => g?.name && Number.isFinite(Number(g.lat)) && Number.isFinite(Number(g.lon)))
+        .map((g: any) => ({ name: String(g.name).trim(), lat: Number(g.lat), lon: Number(g.lon) }));
+
+      console.log(
+        '[ClearAir] Grounds discovered:',
+        grounds.length,
+        `(raw=${rawCount}, source=${response.source || 'lambda'})`
+      );
+
+      const hasOnlyGenericLabel =
+        grounds.length === 1 && /^cricket ground$/i.test(grounds[0].name.trim());
+
+      if (!grounds.length || (response.source === 'nominatim-fallback' && hasOnlyGenericLabel)) {
+        const nom = await this.discoverViaNominatim(city);
+        return nom.length ? nom : grounds;
+      }
+      return grounds;
+    } catch (error) {
+      console.error('[ClearAir] Ground discovery failed:', error);
+      return this.discoverViaNominatim(city);
+    }
+  }
+discoveredCityCoords: { lat: number; lon: number } | null = null;
+  captainCoords = { lat: 18.1517, lon: 74.5777 };
+captainLocationLabel = 'Campus Center';
+selectedMapGround: any = null;
+distanceToStadiumKm = 0;
+private leafletMap: any;
+
+initCaptainGps() {
+  if (navigator.geolocation) {
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        this.captainCoords = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+        this.captainLocationLabel = 'Your GPS Location';
+        if (this.selectedMapGround) this.selectGroundForMap(this.selectedMapGround);
+      },
+      () => {}
+    );
+  }
+}
+
+selectGroundForMap(ground: any) {
+  if (!ground) return;
+  this.selectedMapGround = ground;
+
+  if (this.captainLocationLabel !== 'Your GPS Location' && this.resultData?.cityCoordinates) {
+    this.captainCoords = {
+      lat: this.resultData.cityCoordinates.lat,
+      lon: this.resultData.cityCoordinates.lon,
+    };
+    this.captainLocationLabel = `${this.resultData.campus} Center`;
+  }
+
+  const destLat = Number(ground.lat ?? this.resultData?.pitchCoordinates?.lat);
+  const destLon = Number(ground.lon ?? this.resultData?.pitchCoordinates?.lon);
+  if (!Number.isFinite(destLat) || !Number.isFinite(destLon)) return;
+
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const dLat = toRad(destLat - this.captainCoords.lat);
+  const dLon = toRad(destLon - this.captainCoords.lon);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(this.captainCoords.lat)) *
+      Math.cos(toRad(destLat)) *
+      Math.sin(dLon / 2) ** 2;
+  this.distanceToStadiumKm = Number((6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))).toFixed(1));
+
+  setTimeout(() => {
+    const el = document.getElementById('captain-leaflet-map');
+    if (!el) return;
+    if (this.leafletMap) this.leafletMap.remove();
+
+    const origin: [number, number] = [this.captainCoords.lat, this.captainCoords.lon];
+    const dest: [number, number] = [destLat, destLon];
+
+    this.leafletMap = L.map(el).setView(dest, 13);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© OpenStreetMap',
+    }).addTo(this.leafletMap);
+
+    L.circleMarker(origin, { radius: 8, color: '#38bdf8', fillColor: '#0284c7', fillOpacity: 1 })
+      .addTo(this.leafletMap)
+      .bindPopup(`<b>${this.captainLocationLabel}</b>`);
+
+    L.circleMarker(dest, { radius: 10, color: '#22c55e', fillColor: '#16a34a', fillOpacity: 1 })
+      .addTo(this.leafletMap)
+      .bindPopup(`<b>🏏 ${ground.name}</b><br/>Distance: ${this.distanceToStadiumKm} km`)
+      .openPopup();
+
+    L.polyline([origin, dest], { color: '#38bdf8', weight: 4, dashArray: '6, 6' }).addTo(this.leafletMap);
+    this.leafletMap.fitBounds(L.latLngBounds([origin, dest]), { padding: [30, 30] });
+  }, 100);
+}
+
+  // Backup finder if the Lambda's ground search is unavailable or only returns a generic label
+  private async discoverViaNominatim(city: string): Promise<GroundTarget[]> {
+    const queries = [`cricket stadium in ${city}`, `cricket ground in ${city}`];
+    const badExact = new Set(['cricket ground', 'ground', 'stadium', 'playground', 'pitch', 'sports ground']);
+    const badWords = [
+      'bullock', 'kabaddi', 'racing', 'swimming', 'tennis',
+      'football', 'hockey', 'golf', 'badminton', 'basketball'
+    ];
+    const found: GroundTarget[] = [];
+
+    for (let i = 0; i < queries.length && found.length < 3; i++) {
+      if (i > 0) await this.wait(1100);
+      const params = new HttpParams()
+        .set('format', 'json')
+        .set('limit', '10')
+        .set('countrycodes', 'in')
+        .set('accept-language', 'en')
+        .set('q', queries[i]);
+
+      const { data, ok } = await this.getJson(this.nominatimUrl, params);
+      const places: any[] = ok && Array.isArray(data) ? data : [];
+
+      for (const p of places) {
+        const name = (p.name || (p.display_name || '').split(',')[0] || '').trim();
+        const lower = name.toLowerCase();
+        const sportsPlace =
+          (p.class === 'leisure' && ['stadium', 'pitch', 'sports_centre', 'track'].includes(p.type)) ||
+          (p.class === 'amenity' && ['college', 'university'].includes(p.type)) ||
+          /cricket|stadium|maidan|gymkhana|ground|sports/i.test(name);
+        const bad = badExact.has(lower) || badWords.some((w) => lower.includes(w));
+
+        if (
+          name.length > 4 &&
+          sportsPlace &&
+          !bad &&
+          !found.some((f) => f.name.toLowerCase() === lower)
+        ) {
+          found.push({ name, lat: Number(p.lat), lon: Number(p.lon) });
+        }
+        if (found.length >= 3) break;
+      }
+    }
+    return found;
+  }
+
+  // ---------- 2. Ask the Lambda for the stations and readings of each ground ----------
+  async compareGrounds() {
+    if (!this.campus.trim() || this.loading) return;
+    const runId = ++this.compareRunId;
+    this.loading = true;
+    this.errorMsg = '';
     this.dataNote = '';
+    this.comparisonNote = '';
 
-     if (results && results.length > 0 && results.every((r) => r.pitchExact === false && r.source === 'model')) {
-      const r0 = results[0];
-      this.dataNote = 'No physical air station or mapped grounds in this town—comparing local ground profiles using live satellite air data.';
-      this.resultData = this.buildCricketComparison(city, {
-        weather: { aqi: r0.baseAqi, tempC: r0.temp, humidity: r0.humidity },
-        telemetry: r0.telemetry
-      });
+    const city = this.campus.trim();
+    const typed = this.collegeName.trim();
+
+    try {
+      const targets: GroundTarget[] = [];
+      if (typed) targets.push({ name: typed });
+
+      for (const n of await this.discoverGrounds(city)) {
+        if (targets.length >= 4) break;
+        const duplicate = targets.some(
+          (t) =>
+            t.name.toLowerCase() === n.name.toLowerCase() ||
+            (t.lat !== undefined &&
+              t.lon !== undefined &&
+              n.lat !== undefined &&
+              n.lon !== undefined &&
+              this.km(t.lat, t.lon, n.lat, n.lon) < 0.25)
+        );
+        if (!duplicate) targets.push(n);
+      }
+      
+      if (runId !== this.compareRunId) return;
+
+      console.log('[ClearAir] grounds to check:', targets.map((x) => x.name));
+      if (targets.length === 0) targets.push({ name: '' });
+
+     // ---> REPLACE FROM HERE... <---
+      const responses = await Promise.all(
+        targets.map(async (g, i) => {
+          if (i > 0) await this.wait(Math.min(i * 400, 1200));
+          const res = await this.postAnalyze({
+            city,
+            groundName: g.name,
+            lat: g.lat,
+            lon: g.lon,
+            skinCondition: this.sessionType
+          });
+          return { ...res, _targetLat: g.lat, _targetLon: g.lon };
+        })
+      );
+      // ---> ...TO HERE <---
+
+      if (runId !== this.compareRunId) return;
+      this.finishLive(responses, city);
+    } catch {
+      if (runId !== this.compareRunId) return;
       this.loading = false;
-      this.activeTab = 'grounds';
-      this.screen = 'results';
+      this.errorMsg = 'Something went wrong while loading live data. Please try again.';
+    }
+  }
+
+  private finishLive(responses: any[], city: string) {
+    const valid = responses.filter((r) => r && !r._error && Array.isArray(r.grounds) && r.grounds.length > 0);
+
+    if (valid.length === 0) {
+      const notFound = responses.some((r) => String(r?._error?.error?.error || '').includes('not found'));
+      this.loading = false;
+      this.errorMsg = notFound
+        ? `We couldn't find "${city}". Try a nearby town or city.`
+        : `Live air data isn't available right now, so there is nothing real to show. Please try again in a minute.`;
       return;
     }
-        // If a city has a live sensor (like Nashik) but 0 mapped OSM grounds, show 3 ground scenarios anchored to the live sensor AQI
-    if (results && results.length > 0 && results.every((r) => r.pitchExact === false)) {
-      const r0 = results[0];
-      const st = r0.grounds[0];
-      this.dataNote = `Using live sensor at ${st.name} (${st.distanceKm} km away, updated ${this.ago(st.lastReportedMins)}) across local ground profiles.`;
-      this.resultData = this.buildCricketComparison(city, {
-        weather: { aqi: st.reportedAqi, tempC: r0.temp, humidity: r0.humidity },
-        telemetry: r0.telemetry
-      });
-      this.loading = false;
-      this.activeTab = 'grounds';
-      this.screen = 'results';
-      return;
-    }
 
+    const exact = valid.filter((r) => r.pitchExact);
+    const used = exact.length ? exact : [valid[0]];
 
+    const seen = new Set<string>();
+    const unique = used.filter((r) => {
+      const k = (r.pitchName || '').toLowerCase();
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
 
-    if (results && results.length > 0) {
-      // Deduplicate in case two OSM names resolved to the exact same pitchName
-      const uniqueResults: any[] = [];
-      const seenNames = new Set<string>();
-      for (const r of results) {
-        const key = (r.pitchName || '').toLowerCase();
-        if (!seenNames.has(key)) {
-          seenNames.add(key);
-          uniqueResults.push(r);
-        }
-      }
-
-      // Each item in `uniqueResults` is one real cricket ground; `r.grounds[0]` is its closest/best air station
-      const mapped = uniqueResults.map((r: any) => {
-        const st = r.grounds[0];
-        const aqi = st.reportedAqi ?? 110;
-        const unc = st.uncertainty ?? 5;
-        return {
-          name: r.pitchName || city,
-          kind: r.source === 'model' ? 'Satellite + Weather Model' : `Via ${st.name}`,
-
-          aqi,
-          worstCase: st.adjustedAqi ?? (aqi + unc),
-          pm25: st.pm25 ?? Math.round(aqi * 0.58),
-          distanceKm: st.distanceKm ?? 2,
-          lastReportedMins: st.lastReportedMins ?? 15,
-          uncertainty: unc,
-          note: `${st.name} (${st.distanceKm} km away): ${st.verdict || ''}`,
-          recommended: false,
-          _raw: r
-        };
-      });
-
-      // Rank the cricket grounds by worst-case AQI (penalizes distant/stale sensors!)
-      mapped.sort((a, b) => a.worstCase - b.worstCase);
-      mapped[0].recommended = true;
-
-      const best = mapped[0];
-      const bestRaw = best._raw;
-      const risky = mapped.find((g) => g.lastReportedMins > 60 || g.distanceKm > 8);
-
-      if (bestRaw.source === 'model') {
-        this.dataNote = 'No air station was found near these grounds. Showing computer-model estimates.';
-      } else if (mapped.length === 1 && bestRaw.pitchExact === false) {
-        this.dataNote = 'No specific grounds tagged here—showing town centre reading. Type a ground name above for an exact match.';
-      }
-
-      const summary = mapped.length > 1
-        ? `Play at ${best.name}. Its nearest sensor (${bestRaw.grounds[0].name}) is ${best.distanceKm} km away and updated ${this.ago(best.lastReportedMins)}, giving the safest worst-case air (${best.worstCase} AQI).` +
-          (risky && risky !== best ? ` Watch out for ${risky.name}: its nearest reading is ${this.ago(risky.lastReportedMins)} from ${risky.distanceKm} km away (±${risky.uncertainty} AQI).` : '')
-        : bestRaw.captainSummary;
-
-      this.resultData = {
-        campus: city,
-        temp: bestRaw.temp ?? 24,
-        humidity: bestRaw.humidity ?? 32,
-        baseAqi: best.aqi,
-        bestGroundName: best.name,
-        bestWindow: bestRaw.bestWindow || '10:30 AM – 2:00 PM',
-        captainSummary: summary,
-        grounds: mapped,
-        hourlySlots: bestRaw.hourlySlots || [],
-        awsMetrics: {
-          weatherLatencyMs: bestRaw.telemetry?.weatherMs || 135,
-          eventBridgeSync: 'Hourly Auto-Ingest Active',
-          dbLatencyMs: 41
-        }
+    const mapped = unique.map((r: any) => {
+      const st = r.grounds[0];
+      const est = r.estimate || {
+        aqi: st.reportedAqi,
+        doubt: st.uncertainty,
+        worstCase: st.adjustedAqi,
+        stationsUsed: 1
       };
-    } else {
-      this.dataNote = 'Live data unavailable. Showing sample readings.';
-      this.resultData = this.buildCricketComparison(city, null);
+      const n = est.stationsUsed || 1;
+      const isModel = r.source === 'model';
+
+      return {
+        name: r.pitchName || city,
+        // ---> PASTE THESE 2 LINES RIGHT HERE <---
+        lat: r._targetLat ?? r.pitchCoordinates?.lat ?? r.grounds?.[0]?.lat,
+        lon: r._targetLon ?? r.pitchCoordinates?.lon ?? r.grounds?.[0]?.lon,
+        // ---------------------------------------
+        kind: isModel ? 'Computer model' : `Blend of ${n} station${n > 1 ? 's' : ''}`,
+        stationName: st.name,
+        aqi: est.aqi,
+        worstCase: est.worstCase,
+        distanceKm: st.distanceKm,
+        lastReportedMins: st.lastReportedMins,
+        uncertainty: est.doubt,
+        note: isModel
+          ? st.verdict || ''
+          : `Mostly based on ${st.name} (${st.distanceKm} km away, updated ${this.ago(st.lastReportedMins)}).`,
+        recommended: false,
+        stations: (r.grounds || []).map((s: any) => ({
+          name: s.name,
+          aqi: s.reportedAqi,
+          km: s.distanceKm,
+          mins: s.lastReportedMins,
+          unc: s.uncertainty,
+          weight: s.weightPct ?? 0,
+          basis: s.uncertaintyBasis || '',
+          chosen: s === st
+        })),
+        _raw: r
+      };
+    });
+    mapped.sort((a, b) => a.aqi - b.aqi);
+    mapped[0].recommended = true;
+    const best = mapped[0];
+    const bestRaw = best._raw;
+
+    const notes: string[] = [];
+    const failed = responses.length - valid.length;
+    if (failed > 0) {
+      console.warn('[ClearAir] failed ground lookups:', responses.filter((r) => !r || r._error));
+      notes.push(`${failed} ground${failed > 1 ? 's' : ''} could not be loaded right now. Try again in a minute.`);
     }
+    if (!exact.length) {
+      notes.push(
+        `No cricket grounds were found on the map for ${city}, so this is the town-centre reading. Type your college or ground name above for a closer match.`
+      );
+    }
+    if (exact.length && mapped.length < 3) {
+      notes.push(
+        `Only ${mapped.length} cricket ground${mapped.length > 1 ? 's are' : ' is'} mapped for ${city}. Type your own ground above to add another.`
+      );
+    }
+    if (mapped.some((g) => g._raw.source === 'model')) {
+      notes.push('No air station was found near some grounds. Those cards show a computer-model estimate, not a measured reading.');
+    }
+    this.dataNote = notes.join(' ');
+
+    const stationNames = new Set(mapped.map((g) => g.stationName));
+    this.comparisonNote =
+      mapped.length > 1 && stationNames.size === 1
+        ? `All ${mapped.length} grounds rely mostly on the same source (${best.stationName}), so their air estimates are close. They differ only in how far each ground is from it.`
+        : '';
+
+    const slots: any[] = bestRaw.hourlySlots || [];
+    const safeSlots = slots.filter((s) => s.safe);
+    const level: 'go' | 'caution' | 'avoid' =
+  best.aqi > 300 || (best.aqi > 200 && !safeSlots.length)
+    ? 'avoid'
+    : best.aqi <= 100
+      ? 'go'
+      : 'caution';
+
+    const second = mapped[1];
+    const closeCall = second && second.worstCase - best.worstCase < 10;
+    const headline =
+      level === 'go'
+        ? `Play at ${best.name}.`
+        : level === 'caution'
+          ? `Air is only so-so today. ${best.name} is the best option, so keep sessions short and light.`
+          : `Air is poor to unsafe at every ground today. ${best.name} is the least smoggy, but we would move training indoors or wait for cleaner air.`;
+
+    const detail =
+      bestRaw.source === 'model'
+        ? bestRaw.captainSummary
+        : `We blended ${bestRaw.estimate?.stationsUsed ?? 1} nearby station(s), trusting close and fresh readings most: estimated AQI ${best.aqi}, up to ${best.worstCase} in the worst case. ${best.stationName} counts most, at ${best.distanceKm} km away and updated ${this.ago(best.lastReportedMins)}.` +
+          (mapped.length > 1
+            ? closeCall
+              ? ' The grounds are close in air quality, so choose by convenience.'
+              : " The other grounds score worse once their stations' distance and age are counted."
+            : '');
+    const summary = `${headline} ${detail}`;
+
+    const verdict = {
+      level,
+      badge: level === 'go' ? '🏆 OUR PICK' : level === 'caution' ? '⚠️ BEST OF A POOR LOT' : '🚫 LEAST SMOGGY',
+      sessionAdvice: this.sessionAdvice(slots, bestRaw.bestWindow)
+    };
+
+        const nowH = new Date().getHours() + new Date().getMinutes() / 60;
+    const upcomingSlots = slots.filter((s) => this.slotHour(s.time) >= nowH - 0.5);
+    const pool = upcomingSlots.length ? upcomingSlots : slots;
+    const cleanest = [...pool].sort((a, b) => a.aqi - b.aqi)[0];
+    const displayWindow = cleanest
+      ? `${upcomingSlots.length ? '' : 'Tomorrow ~'}${cleanest.time} (AQI ${cleanest.aqi})`
+      : bestRaw.bestWindow;
+
+
+    this.resultData = {
+      campus: city,
+      cityCoordinates: this.discoveredCityCoords, // <-- Add this 1 line here too
+      temp: bestRaw.temp ?? 0,
+      humidity: bestRaw.humidity ?? 0,
+      baseAqi: best.aqi,
+      bestGroundName: best.name,
+            bestWindow: displayWindow,
+      captainSummary: summary,
+      verdict,
+      grounds: mapped,
+      hourlySlots: bestRaw.hourlySlots || [],
+      awsMetrics: {
+        weatherLatencyMs: bestRaw.telemetry?.weatherMs || 0,
+        eventBridgeSync: '',
+        dbLatencyMs: bestRaw.telemetry?.dbMs ?? null
+      }
+    };
 
     this.loading = false;
     this.activeTab = 'grounds';
     this.screen = 'results';
+    this.selectGroundForMap(this.resultData.grounds[0]);
+    this.loadHistory();
   }
 
-  buildCricketComparison(campusName: string, apiRes: any) {
-    const liveAqi = apiRes?.weather?.aqi ?? 142;
-    const liveTemp = apiRes?.weather?.tempC ?? 24;
-    const liveHumidity = apiRes?.weather?.humidity ?? 32;
-    const key = campusName.toLowerCase();
 
-    const mk = (name: string, aqi: number, ratio: number, km: number, mins: number, unc: number, note: string) => ({
-      name, aqi, pm25: Math.round(aqi * ratio), distanceKm: km, lastReportedMins: mins,
-      uncertainty: unc, worstCase: aqi + unc, note, recommended: false
-    });
-
-    const grounds: any[] = [
-      mk(`${campusName} Main Campus Ground`, liveAqi, 0.58, 1.2, 9, 5, 'Sensor is right next to the pitch and just updated.'),
-      mk(`${campusName} District Stadium Nets`, Math.max(55, liveAqi - 18), 0.55, 16.4, 195, 32, 'Looks cleaner on paper, but the sensor is far away and over 3 hours old. Real smog here may be worse.'),
-      mk(`${campusName} Riverside Turf`, liveAqi + 24, 0.62, 3.8, 22, 12, 'Morning mist near the river traps smog. Avoid early spells.')
-    ];
-
-    if (key.includes('baramati')) {
-      grounds[0].name = 'Vidya Pratishthan Ground, Baramati';
-      grounds[1].name = 'MIDC Sports Complex, Baramati';
-      grounds[2].name = 'Karha Riverside Nets, Baramati';
-    } else if (key.includes('pune')) {
-      grounds[0].name = 'Deccan Gymkhana Ground, Pune';
-      grounds[1].name = 'MCA Stadium Outer Nets, Gahunje';
-      grounds[2].name = 'SP College Ground, Tilak Rd';
-    } else if (key.includes('mumbai')) {
-      grounds[0].name = 'Shivaji Park Gymkhana, Dadar';
-      grounds[1].name = 'MCA Sharad Pawar Academy, BKC';
-      grounds[2].name = 'Azad Maidan Pitch 4, Fort';
-    }
-
-    grounds.sort((a, b) => a.worstCase - b.worstCase);
-    grounds[0].recommended = true;
-    const best = grounds[0];
-    const risky = grounds.find(g => g.lastReportedMins > 60);
-
-    const hourlySlots = [
-      { time: '6:30 AM', aqi: Math.min(320, liveAqi + 38), status: 'Foggy, skip it', safe: false, note: 'Cold air traps smog low over the pitch' },
-      { time: '8:30 AM', aqi: Math.min(300, liveAqi + 15), status: 'Light warm-up only', safe: false, note: 'Stretching and easy catching. No sprints yet' },
-      { time: '10:30 AM', aqi: Math.max(55, liveAqi - 24), status: 'Clear window', safe: true, note: 'Sun lifts the smog. Great for bowling' },
-      { time: '1:00 PM', aqi: Math.max(50, liveAqi - 32), status: 'Cleanest air of the day', safe: true, note: 'Best time for hard training' },
-      { time: '4:30 PM', aqi: Math.max(65, liveAqi - 10), status: 'Good for a match', safe: true, note: 'Good light, finish before the evening chill' }
-    ];
-
-    return {
-      campus: campusName,
-      temp: liveTemp,
-      humidity: liveHumidity,
-      baseAqi: liveAqi,
-      bestGroundName: best.name,
-      bestWindow: '10:30 AM – 2:00 PM',
-      captainSummary: `Play at ${best.name}. Its air sensor is ${best.distanceKm} km away and reported ${this.ago(best.lastReportedMins)}, so you can trust it.` +
-        (risky ? ` Be careful with ${risky.name}: its reading is ${this.ago(risky.lastReportedMins)} and could be off by ±${risky.uncertainty} AQI.` : ''),
-      grounds,
-      hourlySlots,
-      awsMetrics: {
-        weatherLatencyMs: apiRes?.telemetry?.weatherMs || 128,
-        eventBridgeSync: 'Hourly Auto-Ingest Active',
-        dbLatencyMs: 41
+  
+  // ---------- Saved hourly readings (EventBridge ingest) ----------
+  loadHistory() {
+    const city = this.campus.trim();
+    if (!city) return;
+    this.http.get<any>(`${this.baseUrl}/api/history`, { params: { city } }).subscribe({
+      next: (res) => {
+        const recs: any[] = res.records || [];
+        const station = this.bestGround?.stationName || recs[0]?.stationName;
+        this.history = recs
+          .filter((r) => !station || r.stationName === station)
+          .map((r) => ({ time: r.time, aqi: r.aqi }))
+          .sort((a, b) => a.time.localeCompare(b.time));
+        if (res.lastIngestAt) {
+          this.lastSync = this.ago(Math.round((Date.now() - Date.parse(res.lastIngestAt)) / 60000));
+        }
+      },
+      error: () => {
+        this.history = [];
       }
-    };
+    });
   }
 
+  sparkPoints() {
+    const v = this.history.map((h) => h.aqi);
+    if (v.length < 2) return '';
+    const max = Math.max(...v);
+    const min = Math.min(...v);
+    const span = Math.max(1, max - min);
+    return v.map((a, i) => `${(i / (v.length - 1)) * 200},${46 - ((a - min) / span) * 40}`).join(' ');
+  }
+
+  // ---------- Save / load plans ----------
   lockPracticeSlot() {
-    if (!this.resultData) return;
+    if (!this.resultData || this.savingLog) return;
     this.savingLog = true;
 
     const payload = {
@@ -365,20 +659,24 @@ const q2 = new HttpParams().set('format', 'json').set('limit', '8').set('country
       skinCondition: this.sessionType,
       stressScore: Math.min(10, Math.round(this.resultData.baseAqi / 20)),
       stressLabel: 'High Confidence',
-      weather: { tempC: this.resultData.temp, humidity: this.resultData.humidity, aqi: this.resultData.baseAqi },
+      weather: {
+        tempC: this.resultData.temp,
+        humidity: this.resultData.humidity,
+        aqi: this.resultData.baseAqi
+      },
       routineType: `Window: ${this.resultData.bestWindow}`
     };
 
     this.http.post<any>(`${this.baseUrl}/api/checkins`, payload).subscribe({
       next: (res) => {
         this.savingLog = false;
-        if (res.dbMs) this.resultData.awsMetrics.dbLatencyMs = res.dbMs;
+        if (res.dbMs != null) this.resultData.awsMetrics.dbLatencyMs = res.dbMs;
         this.triggerSavedToast();
         this.loadSavedLogs();
       },
       error: () => {
         this.savingLog = false;
-        this.triggerSavedToast();
+        this.errorMsg = 'Could not save the plan. Please try again.';
       }
     });
   }
@@ -388,9 +686,11 @@ const q2 = new HttpParams().set('format', 'json').set('limit', '8').set('country
       next: (res) => {
         this.savedLogs = (res.records || []).map((r: any) => ({
           ground: r.city,
-          date: r.createdAt ? new Date(r.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : 'Today',
-          aqi: r.weather?.aqi ?? 110,
-          temp: r.weather?.tempC ?? 24,
+          date: r.createdAt
+            ? new Date(r.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+            : 'Today',
+          aqi: r.weather?.aqi ?? 0,
+          temp: r.weather?.tempC ?? 0,
           session: r.skinCondition,
           window: r.routineType
         }));

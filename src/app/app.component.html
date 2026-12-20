@@ -57,10 +57,11 @@
       <div class="chip-row">
         <button *ngFor="let c of quickCampuses" class="chip" [class.active]="campus === c" (click)="campus = c">{{ c }}</button>
       </div>
-          <label class="field-label mt" for="collegeInput">Your college or ground (optional)</label>
-    <div class="input-wrap"><span>🏏</span>
-      <input id="collegeInput" type="text" [(ngModel)]="collegeName" placeholder="e.g. Vidya Pratishthan College" />
-    </div>
+
+      <label class="field-label mt" for="collegeInput">Your college or ground (optional)</label>
+      <div class="input-wrap"><span>🏏</span>
+        <input id="collegeInput" type="text" [(ngModel)]="collegeName" placeholder="e.g. Vidya Pratishthan College" />
+      </div>
 
       <span class="field-label mt">What are you planning?</span>
       <div class="grid-2x2">
@@ -82,21 +83,22 @@
   <!-- RESULTS -->
   <main *ngIf="screen === 'results' && resultData" class="results fade-in">
     <div class="sample-note" *ngIf="dataNote">ℹ️ {{ dataNote }}</div>
-
-    <div class="scoreboard">
+    <div class="sample-note" *ngIf="comparisonNote">📍 {{ comparisonNote }}</div>
+       <div class="scoreboard">
       <button class="back-link" (click)="screen = 'home'">← Change</button>
       <div class="sb-title"><small>MATCH-DAY AIR REPORT</small><h2>{{ resultData.campus }}</h2></div>
-      <div class="sb-cell"><small>TEMP</small><strong>{{ resultData.temp }}°C</strong></div>
-      <div class="sb-cell"><small>HUMIDITY</small><strong>{{ resultData.humidity }}%</strong></div>
-      <div class="sb-cell"><small>SESSION</small><strong class="sm">{{ sessionType }}</strong></div>
+      <div class="sb-cell"><small>TEMP NOW</small><strong>{{ resultData.temp }}°C</strong></div>
+      <div class="sb-cell"><small>HUMIDITY NOW</small><strong>{{ resultData.humidity }}%</strong></div>
+      <div class="sb-cell"><small>SESSION · {{ modeBadge }}</small><strong class="sm">{{ sessionType }}</strong></div>
       <div class="sb-cell hl"><small>BEST WINDOW</small><strong>{{ resultData.bestWindow }}</strong></div>
     </div>
+
 
     <div class="dash">
       <!-- LEFT RAIL -->
       <aside class="rail">
         <div class="card verdict">
-          <span class="badge-red">🏆 OUR PICK</span>
+          <span class="badge-red" [class.warn]="resultData.verdict.level !== 'go'">{{ resultData.verdict.badge }}</span>
           <div class="gauge-wrap">
             <svg viewBox="0 0 130 130" class="gauge">
               <circle cx="65" cy="65" r="54" class="g-bg"/>
@@ -107,33 +109,43 @@
           <h3>{{ resultData.bestGroundName }}</h3>
           <p class="aqi-text" [ngClass]="aqiInfo(bestGround.aqi).cls">{{ aqiInfo(bestGround.aqi).emoji }} {{ aqiInfo(bestGround.aqi).text }}</p>
           <p class="summary">{{ resultData.captainSummary }}</p>
+          <p class="session-advice" *ngIf="resultData.verdict.sessionAdvice">🕒 {{ resultData.verdict.sessionAdvice }}</p>
           <button class="primary-btn sm" [disabled]="savingLog" (click)="lockPracticeSlot()">
             {{ savedToast ? '✅ Plan saved!' : (savingLog ? 'Saving…' : '📌 Save this practice plan') }}
           </button>
         </div>
 
+       <!-- Interactive Route & Distance Map -->
+       <!-- Interactive Route & Distance Map -->
         <div class="card radar-card">
-          <h4>Sensor proximity <small>how close each ground is to a station</small></h4>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <h4 style="margin:0;">Route &amp; Distance <small>{{ distanceToStadiumKm }} km</small></h4>
+            <!-- REPLACE YOUR EXISTING <a> TAG WITH THIS ONE: -->
+            <a *ngIf="selectedMapGround?.lat"
+               [href]="'https://google.com' + captainCoords.lat + ',' + captainCoords.lon + '&destination=' + selectedMapGround.lat + ',' + selectedMapGround.lon"
+               target="_blank" rel="noopener"
+               style="font-size:12px; color:#38bdf8; text-decoration:none; font-weight:600;">
+              🧭 Directions ↗
+            </a>
+          </div>
+          <p class="note" style="margin:4px 0 8px;">
+            From <strong>{{ captainLocationLabel }}</strong> to <strong>{{ selectedMapGround?.name || resultData.bestGroundName }}</strong>
+          </p>
+          <div id="captain-leaflet-map" style="width:100%; height:230px; border-radius:10px; overflow:hidden;"></div>
+        </div>
 
-          <svg viewBox="0 0 300 300" class="radar">
-            <circle cx="150" cy="150" r="134" class="ring"/><circle cx="150" cy="150" r="92" class="ring"/><circle cx="150" cy="150" r="50" class="ring"/>
-            <text x="150" y="20" class="rl">20 km</text>
-            <ng-container *ngFor="let g of resultData.grounds; let i = index">
-              <line x1="150" y1="150" [attr.x2]="radar(g,i).x" [attr.y2]="radar(g,i).y" class="spoke" [class.stale]="g.lastReportedMins > 60"/>
-              <circle [attr.cx]="radar(g,i).x" [attr.cy]="radar(g,i).y" r="13" class="node" [ngClass]="aqiInfo(g.aqi).cls" [class.stale]="g.lastReportedMins > 60"/>
-              <text [attr.x]="radar(g,i).x" [attr.y]="radar(g,i).y + 4" class="nt">{{ g.aqi }}</text>
-            </ng-container>
-            <circle cx="150" cy="150" r="10" fill="#ef4444"/><text x="150" y="154" class="nt">🏏</text>
-          </svg>
-          <p class="note">Dashed grey dots are stale readings. Treat those as a guess.</p>
+        <div class="card radar-card">
+          <h4>Last 24 hours <small>this station, saved hourly</small></h4>
+          <svg *ngIf="history.length > 1" viewBox="0 0 200 50" class="spark"><polyline [attr.points]="sparkPoints()" fill="none" stroke="#7dd3fc" stroke-width="2"/></svg>
+          <p class="note" *ngIf="history.length < 2">Collecting data. The trend appears after a few hourly syncs.</p>
         </div>
       </aside>
 
       <!-- MAIN -->
       <section class="main-col">
         <div class="legend">
-          <span><i class="dot good"></i>Good 0–100</span><span><i class="dot mid"></i>Okay 101–150</span>
-          <span><i class="dot high"></i>Poor 151–200</span><span><i class="dot bad"></i>Unsafe 200+</span>
+          <span><i class="dot good"></i>Good 0–50</span><span><i class="dot mid"></i>Satisfactory 51–100</span>
+          <span><i class="dot high"></i>Moderate 101–200</span><span><i class="dot bad"></i>Poor 201– 300 </span><span><i class="dot bad"></i>Unsafe 300+ </span>
         </div>
         <div class="main-tabs">
           <button [class.active]="activeTab === 'grounds'" (click)="activeTab = 'grounds'">🏟️ Compare grounds</button>
@@ -141,32 +153,42 @@
         </div>
 
         <div *ngIf="activeTab === 'grounds'" class="ground-list">
-          <article class="card ground-card" *ngFor="let g of resultData.grounds; let i = index" [class.top-pick]="g.recommended">
+<article class="card ground-card" *ngFor="let g of resultData.grounds; let i = index" [class.top-pick]="g.recommended" (click)="selectGroundForMap(g)">
             <div class="rank">#{{ i + 1 }}</div>
             <div class="g-body">
               <div class="g-head">
                 <h3>{{ g.name }}</h3>
-                <span class="trust-pill mid" *ngIf="g.kind">{{ g.kind }}</span>
-                <span class="pick-tag" *ngIf="g.recommended">BEST CHOICE</span>
+                <span class="pick-tag" *ngIf="g.recommended">{{ resultData.verdict.level === 'go' ? 'BEST CHOICE' : 'LEAST SMOGGY' }}</span>
                 <span class="trust-pill" [ngClass]="trustLevel(g).cls">{{ trustLevel(g).text }}</span>
+                <span class="kind-pill" *ngIf="g.kind">{{ g.kind }}</span>
               </div>
               <p class="ground-verdict">{{ g.note }}</p>
               <div class="meters">
-                <div><small>📍 Sensor distance</small><strong>{{ g.distanceKm }} km</strong></div>
+                <div><small>📍 Sensor distance</small><strong>{{ g.distanceKm }} km direct</strong></div>
                 <div>
                   <small>🕒 Last updated · {{ ago(g.lastReportedMins) }}</small>
                   <div class="fresh"><div [style.width.%]="freshPct(g.lastReportedMins)" [ngClass]="trustLevel(g).cls"></div></div>
                 </div>
                 <div><small>Could be off by</small><strong>±{{ g.uncertainty }} AQI</strong></div>
               </div>
-              <small class="worst">Worst case if the reading is wrong: <strong>AQI {{ g.worstCase }}</strong> · PM2.5 {{ g.pm25 }} µg/m³</small>
+              <small class="worst">Worst case if the reading is wrong: <strong>AQI {{ g.worstCase }}</strong></small>
+
+              <details class="stations" *ngIf="g.stations?.length" [attr.open]="g.recommended ? '' : null">
+                <summary>Why this station? ({{ g.stations.length }} compared)</summary>
+                <p class="st-help">The estimate blends these stations. Closer and fresher ones count for more.</p>
+                <div class="st-row st-head"><span>Station</span><span>Distance</span><span>Updated</span><span>AQI ±doubt</span><span>Counts for</span></div>
+                <div class="st-row" *ngFor="let s of g.stations" [class.chosen]="s.chosen" [title]="s.basis">
+                  <span class="st-name">{{ s.name }}<b *ngIf="s.chosen"> ✓ main</b></span>
+                  <span>{{ s.km }} km</span><span>{{ ago(s.mins) }}</span><span>{{ s.aqi }} ±{{ s.unc }}</span><span>{{ s.weight }}%</span>
+                </div>
+              </details>
             </div>
             <div class="aqi-box" [ngClass]="aqiInfo(g.aqi).cls"><strong>{{ g.aqi }}</strong><span>{{ aqiInfo(g.aqi).text }}</span></div>
           </article>
         </div>
 
         <div *ngIf="activeTab === 'hourly'" class="card hourly">
-          <h4>Air quality through the day <small>shorter bar = cleaner air</small></h4>
+          <h4>Estimated air through the day <small>forecast, adjusted to the nearest station</small></h4>
           <div class="cols">
             <div class="col" *ngFor="let slot of resultData.hourlySlots" [class.safe]="slot.safe">
               <strong class="v">{{ slot.aqi }}</strong>
@@ -202,8 +224,8 @@
       <div class="modal-head"><h3>⚡ How ClearAir Window works</h3><button class="close-x" (click)="showAwsModal = false">✕</button></div>
       <div class="aws-node"><span>App hosting</span><strong>AWS Amplify (Angular)</strong></div>
       <div class="aws-node"><span>Backend</span><strong>API Gateway + Lambda (ap-south-1)</strong></div>
-      <div class="aws-node"><span>Hourly refresh</span><strong>EventBridge · {{ resultData?.awsMetrics?.eventBridgeSync || 'Hourly rule ready' }}</strong></div>
-      <div class="aws-node"><span>Air data</span><strong>WAQI Stations + Open-Meteo · {{ resultData?.awsMetrics?.weatherLatencyMs || 128 }}ms</strong></div>
+      <div class="aws-node"><span>Hourly refresh</span><strong>EventBridge · last sync {{ lastSync || 'waiting for first run' }}</strong></div>
+      <div class="aws-node"><span>Air data</span><strong>Open-Meteo · {{ resultData?.awsMetrics?.weatherLatencyMs || 128 }}ms</strong></div>
       <div class="aws-node"><span>Saved plans</span><strong>DynamoDB · {{ resultData?.awsMetrics?.dbLatencyMs || 41 }}ms</strong></div>
     </div>
   </div>
